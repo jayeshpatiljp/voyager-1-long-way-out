@@ -156,13 +156,15 @@ export function GoldenRecord3D({ coverOpen }: GoldenRecord3DProps) {
   const coverTexture = useMemo(() => createCoverTexture(), []);
   const discTexture = useMemo(() => createDiscTexture(), []);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (groupRef.current) {
-      groupRef.current.rotation.y += delta * 0.22;
+      // Gentle museum-showcase oscillation so the engraved face & grooves stay toward the viewer
+      groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.45) * 0.36;
+      groupRef.current.rotation.x = 0.14 + Math.cos(state.clock.elapsedTime * 0.35) * 0.06;
     }
     if (coverRef.current) {
-      const targetZ = coverOpen ? 1.4 : 0.12;
-      const targetX = coverOpen ? 1.15 : 0;
+      const targetZ = coverOpen ? 0.95 : 0.1;
+      const targetX = coverOpen ? 1.45 : 0;
       coverRef.current.position.z += (targetZ - coverRef.current.position.z) * Math.min(1, delta * 5);
       coverRef.current.position.x += (targetX - coverRef.current.position.x) * Math.min(1, delta * 5);
     }

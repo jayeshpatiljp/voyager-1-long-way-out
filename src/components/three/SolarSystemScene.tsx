@@ -114,6 +114,17 @@ const ATMO_FRAG = /* glsl */ `
   }
 `;
 
+const CORONA_FRAG = /* glsl */ `
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+  void main() {
+    float ndv = clamp(abs(dot(normalize(vNormal), normalize(vViewDir))), 0.0, 1.0);
+    float glow = pow(ndv, 3.6);
+    vec3 col = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.48), glow);
+    gl_FragColor = vec4(col, glow * 0.65);
+  }
+`;
+
 function createRadialRingGeometry(inner: number, outer: number, segments = 128): THREE.RingGeometry {
   const geo = new THREE.RingGeometry(inner, outer, segments);
   const pos = geo.attributes.position;
@@ -256,24 +267,13 @@ export function SolarSystemScene({
             uniforms={sunUniforms}
           />
         </mesh>
-        {/* Inner Corona */}
+        {/* Smooth volumetric radial solar corona (no hard concentric edge) */}
         <mesh>
-          <sphereGeometry args={[2.1, 32, 32]} />
-          <meshBasicMaterial
-            color="#ffaa38"
+          <sphereGeometry args={[3.9, 40, 40]} />
+          <shaderMaterial
+            vertexShader={FRESNEL_VERT}
+            fragmentShader={CORONA_FRAG}
             transparent
-            opacity={0.22}
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-          />
-        </mesh>
-        {/* Outer Soft Solar Halo */}
-        <mesh>
-          <sphereGeometry args={[3.4, 32, 32]} />
-          <meshBasicMaterial
-            color="#ff7a22"
-            transparent
-            opacity={0.075}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
           />

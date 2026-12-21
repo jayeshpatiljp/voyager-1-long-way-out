@@ -93,13 +93,13 @@ export function VoyagerSpacecraft({
     });
   }, []);
 
-  // Exact underside radial structural ribs tucked strictly below the parabolic dish
+  // Exact underside radial structural ribs strictly BELOW the concave parabola (y = 0.44*(r/1.85)^2)
   const rearRibs = useMemo(() => {
     const up = new THREE.Vector3(0, 1, 0);
     return Array.from({ length: 12 }).map((_, i) => {
       const angle = (i / 12) * Math.PI * 2;
-      const inner = new THREE.Vector3(Math.cos(angle) * 0.25, -0.06, Math.sin(angle) * 0.25);
-      const outer = new THREE.Vector3(Math.cos(angle) * 1.66, 0.30, Math.sin(angle) * 1.66);
+      const inner = new THREE.Vector3(Math.cos(angle) * 0.3, -0.14, Math.sin(angle) * 0.3);
+      const outer = new THREE.Vector3(Math.cos(angle) * 1.55, 0.12, Math.sin(angle) * 1.55);
       const mid = inner.clone().add(outer).multiplyScalar(0.5);
       const dir = outer.clone().sub(inner);
       const len = dir.length();
