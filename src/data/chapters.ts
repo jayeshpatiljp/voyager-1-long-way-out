@@ -168,7 +168,7 @@ export const CHAPTERS: Chapter[] = [
     credit: "IMAGE: NASA / JPL",
     title: "A message, still\non its way.",
     lead: "Voyager 1 carries the Golden Record: a gold-plated disc with music, greetings in 55 languages, and sounds and pictures of Earth. On November 18, 2026, it became the first human-made object to reach one light-day from Earth.",
-    body: "On December 8, 2026, after a pause in engineering-data transmission, Voyager 1 resumed sending engineering data to Earth. With RTG electrical power declining by roughly 4 watts per year, engineers have carefully powered down instruments over the decades — leaving only MAG and PWS active today.",
+    body: "In December 2026, NASA reported that Voyager 1 resumed returning engineering data through its Flight Data Subsystem (FDS) after a communications interruption while engineers continued evaluating science-data operations. With RTG electrical power declining by roughly 4 watts per year, engineers have carefully powered down instruments over the decades — leaving only MAG and PWS active today.",
     note: "One light-day is the distance a radio signal travels in 24 hours: about 16.1 billion miles (~173 AU).",
     missionBrief:
       "At over 173 AU away, a single radio command from NASA's Deep Space Network takes ~24 hours to reach Voyager 1, and ~24 hours for the reply to return.",

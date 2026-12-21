@@ -12,6 +12,7 @@ interface MastheadProps {
 
 export function Masthead({ activeMode, onSelectMode }: MastheadProps) {
   const [audioOn, setAudioOn] = useState(false);
+  const [volume, setVolume] = useState(0.25);
   const [utcTime, setUtcTime] = useState("--:-- UTC");
 
   useEffect(() => {
@@ -77,20 +78,38 @@ export function Masthead({ activeMode, onSelectMode }: MastheadProps) {
       </nav>
 
       <div className="flex items-center gap-3 sm:gap-4 font-mono text-[10px] tracking-[0.1em] text-[#9ca1a2]">
-        <button
-          type="button"
-          onClick={handleToggleAudio}
-          aria-label={audioOn ? "Mute ambient soundscape" : "Enable ambient soundscape"}
-          title="Synthesized deep-space ambience (optional)"
-          className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 hover:border-[#d5b578] text-[#e9e5db] transition-colors cursor-pointer"
-        >
-          {audioOn ? (
-            <Volume2 className="w-3.5 h-3.5 text-[#d5b578]" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5 text-[#8e9293]" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleAudio}
+            aria-label={audioOn ? "Mute ambient soundscape" : "Enable ambient soundscape"}
+            title="Synthesized deep-space ambience (optional)"
+            className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 hover:border-[#d5b578] text-[#e9e5db] transition-colors cursor-pointer"
+          >
+            {audioOn ? (
+              <Volume2 className="w-3.5 h-3.5 text-[#d5b578]" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-[#8e9293]" />
+            )}
+            <span className="hidden sm:inline">{audioOn ? "AUDIO ON" : "AUDIO OFF"}</span>
+          </button>
+          {audioOn && (
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volume}
+              aria-label="Ambient soundscape volume"
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                setVolume(v);
+                spaceAudio.setVolume(v);
+              }}
+              className="w-14 accent-[#d5b578] cursor-pointer hidden sm:block"
+            />
           )}
-          <span className="hidden sm:inline">{audioOn ? "AUDIO ON" : "AUDIO OFF"}</span>
-        </button>
+        </div>
 
         <div className="flex items-center gap-2">
           <span className="signal-pulse" aria-hidden="true" />

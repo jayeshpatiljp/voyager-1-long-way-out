@@ -74,7 +74,7 @@ export function computeCalculatedTelemetry(nowMs: number = Date.now()): Telemetr
       dec: "+12° 02′",
     },
     statusSummary:
-      "Carrier & engineering telemetry active (resumed Dec 8, 2026). Active science instruments: MAG & PWS.",
+      "Engineering telemetry via the Flight Data Subsystem (FDS) resumed Dec 2026 while science-data operations remain carefully managed. Active instruments: MAG & PWS (carrier ≠ full science stream).",
   };
 }
 
