@@ -32,7 +32,7 @@ export function GoldenRecordSection() {
     <section
       id="golden-record-section"
       aria-label="The Voyager Golden Record"
-      className="relative z-10 py-28 px-4 sm:px-8 lg:px-16 bg-gradient-to-b from-[#020307] via-[#071122] to-[#020307] border-t border-white/10"
+      className="relative z-10 scroll-mt-16 py-24 px-4 sm:px-8 lg:px-16 bg-gradient-to-b from-[#020307] via-[#071122] to-[#020307] border-t border-white/10"
     >
       <div className="max-w-6xl mx-auto">
         <div className="max-w-2xl mb-14">
@@ -56,15 +56,15 @@ export function GoldenRecordSection() {
           <div className="lg:col-span-6">
             <div className="relative h-[400px] sm:h-[460px] border border-[#f4c869]/25 bg-radial from-[#131d30] via-[#050912] to-[#020307] shadow-[0_0_80px_rgba(244,200,105,0.12)]">
               <Canvas
-                camera={{ position: [0, 0.25, 4.3], fov: 42 }}
+                camera={{ position: [0, 0.15, 5.25], fov: 42 }}
                 gl={{
                   antialias: true,
                   toneMapping: THREE.ACESFilmicToneMapping,
-                  toneMappingExposure: 1.25,
+                  toneMappingExposure: 1.22,
                 }}
               >
                 <color attach="background" args={["#04070e"]} />
-                <Environment resolution={256} frames={1} environmentIntensity={1.15}>
+                <Environment resolution={256} frames={1} environmentIntensity={1.1}>
                   <Lightformer
                     form="ring"
                     intensity={4}
@@ -75,8 +75,8 @@ export function GoldenRecordSection() {
                   />
                   <Lightformer
                     form="rect"
-                    intensity={2.6}
-                    color="#4cc9f0"
+                    intensity={2.4}
+                    color="#e6eefc"
                     scale={[12, 4, 1]}
                     position={[-6, -3, 2]}
                     target={[0, 0, 0]}
@@ -84,15 +84,15 @@ export function GoldenRecordSection() {
                   <Lightformer
                     form="circle"
                     intensity={3}
-                    color="#ff9b42"
+                    color="#ffae4a"
                     scale={5}
                     position={[4, -5, 4]}
                     target={[0, 0, 0]}
                   />
                 </Environment>
-                <ambientLight intensity={0.3} color="#a0b8dc" />
+                <ambientLight intensity={0.3} color="#d4c6ab" />
                 <directionalLight position={[4, 6, 5]} intensity={2.8} color="#fff1d1" />
-                <pointLight position={[-4, -3, 3]} intensity={1.2} color="#4cc9f0" />
+                <pointLight position={[-4, -3, 3]} intensity={1.0} color="#ffe2b8" />
                 <Sparkles
                   count={55}
                   scale={5.5}

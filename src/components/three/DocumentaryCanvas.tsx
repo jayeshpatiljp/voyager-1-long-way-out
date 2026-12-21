@@ -31,17 +31,17 @@ interface DocumentaryCanvasProps {
 function HeroEarthBeacon() {
   const tex = useMemo(() => createEarthTextures(), []);
   return (
-    <group position={[-11.5, 2.2, -24]}>
+    <group position={[-8.5, 4.4, -26]}>
       <mesh>
-        <sphereGeometry args={[1.05, 36, 36]} />
-        <meshStandardMaterial map={tex.albedo} roughness={0.55} emissive="#0d3a73" emissiveIntensity={0.4} />
+        <sphereGeometry args={[0.55, 36, 36]} />
+        <meshStandardMaterial map={tex.albedo} roughness={0.48} emissive="#164e96" emissiveIntensity={0.65} />
       </mesh>
       <mesh>
-        <sphereGeometry args={[1.28, 28, 28]} />
+        <sphereGeometry args={[0.78, 28, 28]} />
         <meshBasicMaterial
           color="#4cc9f0"
           transparent
-          opacity={0.22}
+          opacity={0.28}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
@@ -179,8 +179,8 @@ export function DocumentaryCanvas({
             onSelectSubsystem={mode === "spacecraft" ? onSelectSubsystem : undefined}
             autoRotate={mode === "hero" || !selectedSubsystem}
             showTransmission={true}
-            scale={mode === "hero" ? 0.96 : 0.88}
-            position={mode === "hero" ? [1.25, -0.1, 0] : [0, 0, 0]}
+            scale={mode === "hero" ? 0.80 : 0.86}
+            position={mode === "hero" ? [1.85, -0.15, 0] : [0, 0, 0]}
           />
         </group>
 
@@ -206,9 +206,9 @@ export function DocumentaryCanvas({
           />
         )}
 
-        <EffectComposer>
-          <Bloom luminanceThreshold={0.72} mipmapBlur intensity={0.68} radius={0.65} />
-          <Vignette eskil={false} offset={0.2} darkness={0.68} />
+        <EffectComposer multisampling={0}>
+          <Bloom luminanceThreshold={0.78} mipmapBlur intensity={0.58} radius={0.55} />
+          <Vignette eskil={false} offset={0.22} darkness={0.62} />
         </EffectComposer>
       </Canvas>
     </div>

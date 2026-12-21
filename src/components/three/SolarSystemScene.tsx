@@ -93,10 +93,11 @@ const HELIOPAUSE_FRAG = /* glsl */ `
   varying vec3 vViewDir;
   varying vec3 vPos;
   void main() {
-    float rim = pow(1.0 - abs(dot(vNormal, vViewDir)), 2.8);
+    float ndv = clamp(abs(dot(normalize(vNormal), normalize(vViewDir))), 0.0, 1.0);
+    float rim = pow(max(0.0, 1.0 - ndv), 2.8);
     float wave = 0.72 + 0.28 * sin(vPos.y * 0.35 + vPos.x * 0.2 - uTime * 0.8);
     vec3 col = mix(vec3(0.14, 0.44, 0.88), vec3(0.30, 0.82, 0.96), rim);
-    float alpha = rim * wave * 0.42;
+    float alpha = clamp(rim * wave * 0.42, 0.0, 1.0);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -107,10 +108,26 @@ const ATMO_FRAG = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vViewDir;
   void main() {
-    float rim = pow(1.0 - abs(dot(vNormal, vViewDir)), 2.6);
-    gl_FragColor = vec4(uColor, rim * uIntensity);
+    float ndv = clamp(abs(dot(normalize(vNormal), normalize(vViewDir))), 0.0, 1.0);
+    float rim = pow(max(0.0, 1.0 - ndv), 2.6);
+    gl_FragColor = vec4(uColor, clamp(rim * uIntensity, 0.0, 1.0));
   }
 `;
+
+function createRadialRingGeometry(inner: number, outer: number, segments = 128): THREE.RingGeometry {
+  const geo = new THREE.RingGeometry(inner, outer, segments);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const v3 = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v3.fromBufferAttribute(pos, i);
+    const r = v3.length();
+    const u = (r - inner) / Math.max(0.0001, outer - inner);
+    uv.setXY(i, u, 0.5);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
 
 export function SolarSystemScene({
   year,
@@ -135,6 +152,11 @@ export function SolarSystemScene({
 
   const sunUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
   const helioUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+
+  const saturnRingGeo = useMemo(() => {
+    const r = scaleMode === "scientific" ? 0.52 : 0.96;
+    return createRadialRingGeometry(r * 1.28, r * 2.55, 128);
+  }, [scaleMode]);
 
   const heliopauseRadius = useMemo(() => auToSceneRadius(121.6, scaleMode), [scaleMode]);
 
@@ -389,13 +411,12 @@ export function SolarSystemScene({
                     <sphereGeometry args={[radius, 48, 48]} />
                     <meshStandardMaterial map={saturnTex.body} roughness={0.62} />
                   </mesh>
-                  {/* Cassini-Division Alpha Rings */}
-                  <mesh rotation={[Math.PI / 2 - 0.42, 0.22, 0]}>
-                    <ringGeometry args={[radius * 1.28, radius * 2.55, 96]} />
+                  {/* Cassini-Division Alpha Rings (Radial Polar UV Mapping) */}
+                  <mesh geometry={saturnRingGeo} rotation={[Math.PI / 2 - 0.42, 0.22, 0]}>
                     <meshStandardMaterial
                       map={saturnTex.rings}
                       transparent
-                      opacity={0.92}
+                      opacity={0.94}
                       side={THREE.DoubleSide}
                       roughness={0.55}
                     />

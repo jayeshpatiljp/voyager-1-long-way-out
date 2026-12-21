@@ -34,11 +34,12 @@ const BEAM_FRAG = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vViewDir;
   void main() {
-    float fresnel = pow(abs(dot(vNormal, vViewDir)), 1.6);
+    float ndv = clamp(abs(dot(normalize(vNormal), normalize(vViewDir))), 0.0, 1.0);
+    float fresnel = pow(ndv, 1.6);
     float fade = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.05, vUv.y);
     float pulse = 0.72 + 0.28 * sin(vUv.y * 28.0 - uTime * 4.5);
-    vec3 col = mix(vec3(0.96, 0.78, 0.41), vec3(0.3, 0.79, 0.94), vUv.y);
-    float alpha = fresnel * fade * pulse * 0.24;
+    vec3 col = mix(vec3(0.96, 0.78, 0.41), vec3(0.32, 0.80, 0.96), vUv.y);
+    float alpha = clamp(fresnel * fade * pulse * 0.24, 0.0, 1.0);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -74,6 +75,37 @@ export function VoyagerSpacecraft({
       points.push(new THREE.Vector2(r, y));
     }
     return new THREE.LatheGeometry(points, 64);
+  }, []);
+
+  // Exact endpoint-to-endpoint geometry transforms for converging tripod struts
+  const tripodStruts = useMemo(() => {
+    const up = new THREE.Vector3(0, 1, 0);
+    const tip = new THREE.Vector3(0, 1.11, 0);
+    return [0, 1, 2].map((i) => {
+      const a = (i / 3) * Math.PI * 2 + 0.35;
+      const r = 1.24;
+      const base = new THREE.Vector3(Math.cos(a) * r, 0.44 * ((r / 1.85) * (r / 1.85)), Math.sin(a) * r);
+      const mid = base.clone().add(tip).multiplyScalar(0.5);
+      const dir = tip.clone().sub(base);
+      const len = dir.length();
+      const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.normalize());
+      return { position: mid, quaternion: quat, length: len };
+    });
+  }, []);
+
+  // Exact underside radial structural ribs tucked strictly below the parabolic dish
+  const rearRibs = useMemo(() => {
+    const up = new THREE.Vector3(0, 1, 0);
+    return Array.from({ length: 12 }).map((_, i) => {
+      const angle = (i / 12) * Math.PI * 2;
+      const inner = new THREE.Vector3(Math.cos(angle) * 0.25, -0.06, Math.sin(angle) * 0.25);
+      const outer = new THREE.Vector3(Math.cos(angle) * 1.66, 0.30, Math.sin(angle) * 1.66);
+      const mid = inner.clone().add(outer).multiplyScalar(0.5);
+      const dir = outer.clone().sub(inner);
+      const len = dir.length();
+      const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.normalize());
+      return { position: mid, quaternion: quat, length: len };
+    });
   }, []);
 
   const beamUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
@@ -149,20 +181,13 @@ export function VoyagerSpacecraft({
           <meshStandardMaterial color="#d9c698" metalness={0.85} roughness={0.25} />
         </mesh>
 
-        {/* Radial back structural ribs */}
-        {Array.from({ length: 16 }).map((_, i) => {
-          const angle = (i / 16) * Math.PI * 2;
-          return (
-            <mesh
-              key={`rib-${i}`}
-              position={[Math.cos(angle) * 0.92, 0.08, Math.sin(angle) * 0.92]}
-              rotation={[0, -angle, -0.22]}
-            >
-              <boxGeometry args={[1.76, 0.042, 0.022]} />
-              <meshStandardMaterial color="#9fa6b0" metalness={0.78} roughness={0.3} />
-            </mesh>
-          );
-        })}
+        {/* Radial back structural ribs tucked cleanly beneath the dish */}
+        {rearRibs.map((rib, i) => (
+          <mesh key={`rib-${i}`} position={rib.position} quaternion={rib.quaternion}>
+            <boxGeometry args={[0.024, rib.length, 0.05]} />
+            <meshStandardMaterial color="#8f96a3" metalness={0.78} roughness={0.32} />
+          </mesh>
+        ))}
 
         {/* Central feed horn */}
         <mesh position={[0, 0.14, 0]}>
@@ -175,26 +200,17 @@ export function VoyagerSpacecraft({
           <meshBasicMaterial color="#4cc9f0" />
         </mesh>
 
-        {/* Subreflector + 3 tripod feed struts */}
+        {/* Subreflector + 3 exact converging tripod feed struts */}
         <mesh position={[0, 1.12, 0]}>
           <cylinderGeometry args={[0.25, 0.08, 0.12, 28]} />
           <meshStandardMaterial color="#ebe7dc" metalness={0.55} roughness={0.28} />
         </mesh>
-        {[0, 1, 2].map((i) => {
-          const a = (i / 3) * Math.PI * 2 + 0.3;
-          const x1 = Math.cos(a) * 1.18;
-          const z1 = Math.sin(a) * 1.18;
-          return (
-            <mesh
-              key={`strut-${i}`}
-              position={[x1 * 0.5, 0.65, z1 * 0.5]}
-              rotation={[z1 * 0.68, 0, -x1 * 0.68]}
-            >
-              <cylinderGeometry args={[0.017, 0.017, 1.48, 8]} />
-              <meshStandardMaterial color="#cbd1d9" metalness={0.88} roughness={0.22} />
-            </mesh>
-          );
-        })}
+        {tripodStruts.map((s, i) => (
+          <mesh key={`strut-${i}`} position={s.position} quaternion={s.quaternion}>
+            <cylinderGeometry args={[0.015, 0.018, s.length, 8]} />
+            <meshStandardMaterial color="#d2d7df" metalness={0.88} roughness={0.2} />
+          </mesh>
+        ))}
       </group>
 
       {/* Volumetric X-band radio beam cone + pulsing carrier rings */}
@@ -496,21 +512,21 @@ export function VoyagerSpacecraft({
         <mesh position={[-1.3, -0.75, -1.3]} rotation={[0.45, 0, 0.88]}>
           <cylinderGeometry args={[0.011, 0.015, 3.6, 6]} />
           <meshStandardMaterial
-            color="#f4c869"
-            metalness={0.95}
-            roughness={0.18}
-            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5c4212"}
-            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.2}
+            color="#e8b85a"
+            metalness={0.9}
+            roughness={0.22}
+            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5a3d0a"}
+            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.16}
           />
         </mesh>
         <mesh position={[1.3, -0.75, -1.3]} rotation={[0.45, 0, -0.88]}>
           <cylinderGeometry args={[0.011, 0.015, 3.6, 6]} />
           <meshStandardMaterial
-            color="#f4c869"
-            metalness={0.95}
-            roughness={0.18}
-            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5c4212"}
-            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.2}
+            color="#e8b85a"
+            metalness={0.9}
+            roughness={0.22}
+            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5a3d0a"}
+            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.16}
           />
         </mesh>
       </group>
