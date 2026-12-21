@@ -42,16 +42,16 @@ export function Masthead({ activeMode, onSelectMode }: MastheadProps) {
   ];
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-30 h-16 px-4 sm:px-8 flex items-center justify-between border-b border-white/12 bg-[#080a0d]/75 backdrop-blur-md">
+    <header className="fixed top-0 left-0 right-0 z-30 h-16 px-4 sm:px-8 flex items-center justify-between border-b border-white/10 bg-[#020307]/65 backdrop-blur-xl">
       <a
         href="#hero-section"
         onClick={(e) => {
           e.preventDefault();
           onSelectMode("hero", "hero-section");
         }}
-        className="font-mono text-xs tracking-[0.16em] text-[#e9e5db] hover:text-[#d5b578] transition-colors flex items-center gap-1.5"
+        className="font-mono text-xs tracking-[0.2em] text-[#f5f1e6] hover:text-[#f4c869] transition-colors flex items-center gap-1.5"
       >
-        VOYAGER <span className="text-[#d5b578]">·</span> 01
+        VOYAGER <span className="text-[#f4c869]">·</span> 01
       </a>
 
       <nav aria-label="Primary documentary sections" className="hidden md:flex items-center gap-6">

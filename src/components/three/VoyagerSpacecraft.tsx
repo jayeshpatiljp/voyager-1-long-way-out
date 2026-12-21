@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useFrame, ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
+import { createDishTexture, createKaptonFoilTextures } from "@/lib/textures";
 
 interface VoyagerSpacecraftProps {
   selectedSubsystem?: string | null;
@@ -14,6 +15,34 @@ interface VoyagerSpacecraftProps {
   rotation?: [number, number, number];
 }
 
+const BEAM_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+  void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const BEAM_FRAG = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+  void main() {
+    float fresnel = pow(abs(dot(vNormal, vViewDir)), 1.6);
+    float fade = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.05, vUv.y);
+    float pulse = 0.72 + 0.28 * sin(vUv.y * 28.0 - uTime * 4.5);
+    vec3 col = mix(vec3(0.96, 0.78, 0.41), vec3(0.3, 0.79, 0.94), vUv.y);
+    float alpha = fresnel * fade * pulse * 0.24;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 export function VoyagerSpacecraft({
   selectedSubsystem = null,
   onSelectSubsystem,
@@ -21,26 +50,33 @@ export function VoyagerSpacecraft({
   showTransmission = true,
   scale = 1,
   position = [0, 0, 0],
-  rotation = [0.25, -0.45, 0.12],
+  rotation = [0.22, -0.5, 0.14],
 }: VoyagerSpacecraftProps) {
   const rootRef = useRef<THREE.Group>(null);
   const pulseRing1Ref = useRef<THREE.Mesh>(null);
   const pulseRing2Ref = useRef<THREE.Mesh>(null);
+  const pulseRing3Ref = useRef<THREE.Mesh>(null);
+  const beamMatRef = useRef<THREE.ShaderMaterial>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  // Parabolic High-Gain Antenna dish profile (3.7m diameter -> radius 1.85)
+  const kapton = useMemo(() => createKaptonFoilTextures(), []);
+  const dishTex = useMemo(() => createDishTexture(), []);
+
+  // High-Gain Parabolic Dish profile (3.7m diameter -> radius 1.85)
   const dishGeometry = useMemo(() => {
     const points: THREE.Vector2[] = [];
     const radius = 1.85;
-    const depth = 0.42;
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
+    const depth = 0.44;
+    for (let i = 0; i <= 32; i++) {
+      const t = i / 32;
       const r = t * radius;
       const y = depth * (t * t);
       points.push(new THREE.Vector2(r, y));
     }
-    return new THREE.LatheGeometry(points, 48);
+    return new THREE.LatheGeometry(points, 64);
   }, []);
+
+  const beamUniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
 
   const handleSelect = (id: string) => (e: ThreeEvent<MouseEvent>) => {
     if (!onSelectSubsystem) return;
@@ -60,26 +96,31 @@ export function VoyagerSpacecraft({
   const isHighlighted = (id: string) => selectedSubsystem === id || hoveredId === id;
 
   useFrame((state, delta) => {
-    if (autoRotate && rootRef.current) {
-      rootRef.current.rotation.y += delta * 0.08;
+    const t = state.clock.elapsedTime;
+    if (rootRef.current) {
+      if (autoRotate) {
+        rootRef.current.rotation.y += delta * 0.095;
+      }
+      // Subtle zero-gravity floating pitch & roll
+      rootRef.current.position.y = position[1] + Math.sin(t * 0.55) * 0.065;
+      rootRef.current.rotation.z = rotation[2] + Math.sin(t * 0.35) * 0.025;
     }
-    if (showTransmission && pulseRing1Ref.current && pulseRing2Ref.current) {
-      const t = state.clock.elapsedTime * 0.55;
-      const p1 = t % 1;
-      const p2 = (t + 0.5) % 1;
-
-      pulseRing1Ref.current.position.y = 1.2 + p1 * 5.5;
-      pulseRing1Ref.current.scale.setScalar(0.35 + p1 * 2.4);
-      (pulseRing1Ref.current.material as THREE.MeshBasicMaterial).opacity = (1 - p1) * 0.35;
-
-      pulseRing2Ref.current.position.y = 1.2 + p2 * 5.5;
-      pulseRing2Ref.current.scale.setScalar(0.35 + p2 * 2.4);
-      (pulseRing2Ref.current.material as THREE.MeshBasicMaterial).opacity = (1 - p2) * 0.35;
+    if (beamMatRef.current) {
+      beamMatRef.current.uniforms.uTime.value = t;
+    }
+    if (showTransmission && pulseRing1Ref.current && pulseRing2Ref.current && pulseRing3Ref.current) {
+      const rings = [pulseRing1Ref.current, pulseRing2Ref.current, pulseRing3Ref.current];
+      rings.forEach((ring, idx) => {
+        const p = (t * 0.42 + idx / 3) % 1;
+        ring.position.y = 1.15 + p * 6.2;
+        ring.scale.setScalar(0.32 + p * 2.8);
+        (ring.material as THREE.MeshBasicMaterial).opacity = Math.sin(p * Math.PI) * 0.42;
+      });
     }
   });
 
-  const goldFoilEmissive = (id: string) => (isHighlighted(id) ? "#d5b578" : "#000000");
-  const goldFoilEmissiveIntensity = (id: string) => (isHighlighted(id) ? 0.38 : 0);
+  const hiEmissive = (id: string) => (isHighlighted(id) ? "#f4c869" : "#000000");
+  const hiIntensity = (id: string) => (isHighlighted(id) ? 0.55 : 0);
 
   return (
     <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
@@ -92,46 +133,52 @@ export function VoyagerSpacecraft({
       >
         <mesh geometry={dishGeometry} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#e7e4dc"
-            roughness={0.52}
-            metalness={0.12}
+            map={dishTex}
+            color="#f2efe7"
+            roughness={0.38}
+            metalness={0.22}
             side={THREE.DoubleSide}
-            emissive={goldFoilEmissive("hga")}
-            emissiveIntensity={goldFoilEmissiveIntensity("hga")}
+            emissive={hiEmissive("hga")}
+            emissiveIntensity={hiIntensity("hga")}
           />
         </mesh>
 
-        {/* Dish rim ring */}
-        <mesh position={[0, 0.42, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[1.85, 0.025, 10, 48]} />
-          <meshStandardMaterial color="#b7b3a8" metalness={0.6} roughness={0.35} />
+        {/* Precision anodized rim ring */}
+        <mesh position={[0, 0.44, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[1.85, 0.026, 12, 64]} />
+          <meshStandardMaterial color="#d9c698" metalness={0.85} roughness={0.25} />
         </mesh>
 
         {/* Radial back structural ribs */}
-        {Array.from({ length: 12 }).map((_, i) => {
-          const angle = (i / 12) * Math.PI * 2;
+        {Array.from({ length: 16 }).map((_, i) => {
+          const angle = (i / 16) * Math.PI * 2;
           return (
             <mesh
               key={`rib-${i}`}
-              position={[Math.cos(angle) * 0.92, 0.09, Math.sin(angle) * 0.92]}
+              position={[Math.cos(angle) * 0.92, 0.08, Math.sin(angle) * 0.92]}
               rotation={[0, -angle, -0.22]}
             >
-              <boxGeometry args={[1.75, 0.04, 0.022]} />
-              <meshStandardMaterial color="#8f9396" metalness={0.65} roughness={0.4} />
+              <boxGeometry args={[1.76, 0.042, 0.022]} />
+              <meshStandardMaterial color="#9fa6b0" metalness={0.78} roughness={0.3} />
             </mesh>
           );
         })}
 
         {/* Central feed horn */}
         <mesh position={[0, 0.14, 0]}>
-          <cylinderGeometry args={[0.11, 0.16, 0.26, 16]} />
-          <meshStandardMaterial color="#2a2d32" metalness={0.7} roughness={0.3} />
+          <cylinderGeometry args={[0.11, 0.16, 0.28, 20]} />
+          <meshStandardMaterial color="#2a2e36" metalness={0.82} roughness={0.24} />
+        </mesh>
+        {/* Glowing X-band transmitter emitter tip */}
+        <mesh position={[0, 0.29, 0]}>
+          <sphereGeometry args={[0.045, 16, 16]} />
+          <meshBasicMaterial color="#4cc9f0" />
         </mesh>
 
         {/* Subreflector + 3 tripod feed struts */}
         <mesh position={[0, 1.12, 0]}>
-          <cylinderGeometry args={[0.24, 0.08, 0.12, 24]} />
-          <meshStandardMaterial color="#d9d6ce" metalness={0.4} roughness={0.4} />
+          <cylinderGeometry args={[0.25, 0.08, 0.12, 28]} />
+          <meshStandardMaterial color="#ebe7dc" metalness={0.55} roughness={0.28} />
         </mesh>
         {[0, 1, 2].map((i) => {
           const a = (i / 3) * Math.PI * 2 + 0.3;
@@ -143,44 +190,77 @@ export function VoyagerSpacecraft({
               position={[x1 * 0.5, 0.65, z1 * 0.5]}
               rotation={[z1 * 0.68, 0, -x1 * 0.68]}
             >
-              <cylinderGeometry args={[0.016, 0.016, 1.48, 8]} />
-              <meshStandardMaterial color="#b4b7ba" metalness={0.75} roughness={0.3} />
+              <cylinderGeometry args={[0.017, 0.017, 1.48, 8]} />
+              <meshStandardMaterial color="#cbd1d9" metalness={0.88} roughness={0.22} />
             </mesh>
           );
         })}
       </group>
 
-      {/* Subtle radio transmission waves along HGA boresight */}
+      {/* Volumetric X-band radio beam cone + pulsing carrier rings */}
       {showTransmission && (
         <group>
+          <mesh position={[0, 4.35, 0]} rotation={[Math.PI, 0, 0]}>
+            <coneGeometry args={[1.45, 6.2, 32, 1, true]} />
+            <shaderMaterial
+              ref={beamMatRef}
+              vertexShader={BEAM_VERT}
+              fragmentShader={BEAM_FRAG}
+              uniforms={beamUniforms}
+              transparent
+              depthWrite={false}
+              side={THREE.DoubleSide}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
           <mesh ref={pulseRing1Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, 1.5, 0]}>
-            <ringGeometry args={[0.42, 0.46, 48]} />
+            <ringGeometry args={[0.42, 0.455, 64]} />
             <meshBasicMaterial
-              color="#d5b578"
+              color="#f4c869"
+              transparent
+              opacity={0.35}
+              side={THREE.DoubleSide}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh ref={pulseRing2Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, 3.2, 0]}>
+            <ringGeometry args={[0.42, 0.455, 64]} />
+            <meshBasicMaterial
+              color="#4cc9f0"
               transparent
               opacity={0.28}
               side={THREE.DoubleSide}
               depthWrite={false}
+              blending={THREE.AdditiveBlending}
             />
           </mesh>
-          <mesh ref={pulseRing2Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, 3.5, 0]}>
-            <ringGeometry args={[0.42, 0.46, 48]} />
+          <mesh ref={pulseRing3Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, 4.8, 0]}>
+            <ringGeometry args={[0.42, 0.455, 64]} />
             <meshBasicMaterial
-              color="#b1c4ad"
+              color="#9de6b5"
               transparent
               opacity={0.22}
               side={THREE.DoubleSide}
               depthWrite={false}
+              blending={THREE.AdditiveBlending}
             />
           </mesh>
         </group>
       )}
 
-      {/* ==================== 2. DECAGONAL SPACECRAFT BUS ==================== */}
+      {/* ==================== 2. DECAGONAL SPACECRAFT BUS (CRINKLED KAPTON GOLD) ==================== */}
       <group position={[0, -0.08, 0]}>
         <mesh castShadow receiveShadow>
           <cylinderGeometry args={[0.92, 0.92, 0.5, 10]} />
-          <meshStandardMaterial color="#c99b3b" metalness={0.82} roughness={0.32} />
+          <meshStandardMaterial
+            map={kapton.map}
+            bumpMap={kapton.bumpMap}
+            bumpScale={0.045}
+            color="#f0bd52"
+            metalness={0.94}
+            roughness={0.24}
+          />
         </mesh>
         {/* Thermal louvers around bus */}
         {Array.from({ length: 10 }).map((_, i) => {
@@ -191,15 +271,15 @@ export function VoyagerSpacecraft({
               position={[Math.cos(a) * 0.91, 0, Math.sin(a) * 0.91]}
               rotation={[0, -a + Math.PI / 2, 0]}
             >
-              <boxGeometry args={[0.42, 0.28, 0.03]} />
-              <meshStandardMaterial color="#25282e" metalness={0.75} roughness={0.38} />
+              <boxGeometry args={[0.42, 0.28, 0.032]} />
+              <meshStandardMaterial color="#1a1f28" metalness={0.84} roughness={0.3} />
             </mesh>
           );
         })}
         {/* Lower electronics bay ring */}
         <mesh position={[0, -0.32, 0]}>
           <cylinderGeometry args={[0.62, 0.52, 0.16, 10]} />
-          <meshStandardMaterial color="#1c1f24" metalness={0.6} roughness={0.45} />
+          <meshStandardMaterial color="#181c24" metalness={0.75} roughness={0.38} />
         </mesh>
       </group>
 
@@ -212,18 +292,18 @@ export function VoyagerSpacecraft({
         onPointerOut={handleHover(null)}
       >
         <mesh>
-          <cylinderGeometry args={[0.24, 0.24, 0.04, 32]} />
+          <cylinderGeometry args={[0.25, 0.25, 0.045, 36]} />
           <meshStandardMaterial
-            color="#e3be67"
-            metalness={0.92}
-            roughness={0.18}
-            emissive={isHighlighted("golden-record") ? "#d5b578" : "#3a2a0a"}
-            emissiveIntensity={isHighlighted("golden-record") ? 0.6 : 0.15}
+            color="#ffd873"
+            metalness={0.98}
+            roughness={0.14}
+            emissive={isHighlighted("golden-record") ? "#f4c869" : "#664509"}
+            emissiveIntensity={isHighlighted("golden-record") ? 0.9 : 0.28}
           />
         </mesh>
-        <mesh position={[0, 0.024, 0]}>
-          <ringGeometry args={[0.04, 0.21, 32]} />
-          <meshStandardMaterial color="#f0d58a" metalness={0.95} roughness={0.15} side={THREE.DoubleSide} />
+        <mesh position={[0, 0.025, 0]}>
+          <ringGeometry args={[0.04, 0.22, 36]} />
+          <meshStandardMaterial color="#ffe599" metalness={0.98} roughness={0.12} side={THREE.DoubleSide} />
         </mesh>
       </group>
 
@@ -235,31 +315,28 @@ export function VoyagerSpacecraft({
         onPointerOver={handleHover("rtg")}
         onPointerOut={handleHover(null)}
       >
-        {/* RTG support boom */}
         <mesh position={[1.15, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.045, 0.055, 2.3, 8]} />
-          <meshStandardMaterial color="#8c9094" metalness={0.7} roughness={0.35} />
+          <meshStandardMaterial color="#9fa6b0" metalness={0.82} roughness={0.28} />
         </mesh>
-        {/* 3 MHW-RTG cylinders in tandem */}
         {[1.35, 1.85, 2.35].map((xPos, idx) => (
           <group key={`rtg-${idx}`} position={[xPos, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
             <mesh>
-              <cylinderGeometry args={[0.16, 0.16, 0.44, 16]} />
+              <cylinderGeometry args={[0.165, 0.165, 0.44, 20]} />
               <meshStandardMaterial
-                color="#1c1f24"
-                metalness={0.5}
-                roughness={0.5}
-                emissive={goldFoilEmissive("rtg")}
-                emissiveIntensity={goldFoilEmissiveIntensity("rtg")}
+                color="#1c2028"
+                metalness={0.68}
+                roughness={0.38}
+                emissive={isHighlighted("rtg") ? "#f4c869" : "#ff6b1a"}
+                emissiveIntensity={isHighlighted("rtg") ? 0.65 : 0.09}
               />
             </mesh>
-            {/* Cooling fins */}
             {[0, 1, 2, 3].map((f) => {
               const fa = (f / 4) * Math.PI * 2;
               return (
-                <mesh key={`fin-${f}`} position={[Math.cos(fa) * 0.17, 0, Math.sin(fa) * 0.17]} rotation={[0, -fa, 0]}>
-                  <boxGeometry args={[0.08, 0.4, 0.015]} />
-                  <meshStandardMaterial color="#2b2f36" metalness={0.6} roughness={0.4} />
+                <mesh key={`fin-${f}`} position={[Math.cos(fa) * 0.175, 0, Math.sin(fa) * 0.175]} rotation={[0, -fa, 0]}>
+                  <boxGeometry args={[0.085, 0.4, 0.015]} />
+                  <meshStandardMaterial color="#343a45" metalness={0.72} roughness={0.32} />
                 </mesh>
               );
             })}
@@ -275,57 +352,51 @@ export function VoyagerSpacecraft({
         onPointerOver={handleHover("mag")}
         onPointerOut={handleHover(null)}
       >
-        {/* Long triangular fiberglass truss */}
         <mesh position={[3.2, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.028, 0.045, 6.4, 6]} />
           <meshStandardMaterial
-            color="#a7aab0"
-            metalness={0.45}
-            roughness={0.45}
-            emissive={goldFoilEmissive("mag")}
-            emissiveIntensity={goldFoilEmissiveIntensity("mag")}
+            color="#b7c0cc"
+            metalness={0.65}
+            roughness={0.32}
+            emissive={hiEmissive("mag")}
+            emissiveIntensity={hiIntensity("mag")}
           />
         </mesh>
-        {/* Truss cross rings */}
         {[1.0, 2.0, 3.0, 4.0, 5.0, 6.0].map((x) => (
           <mesh key={`truss-${x}`} position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <torusGeometry args={[0.065, 0.008, 6, 3]} />
-            <meshStandardMaterial color="#7e8287" metalness={0.6} roughness={0.4} />
+            <torusGeometry args={[0.068, 0.008, 6, 3]} />
+            <meshStandardMaterial color="#8f9aa8" metalness={0.75} roughness={0.3} />
           </mesh>
         ))}
-        {/* Mid-span & tip fluxgate sensors */}
         <mesh position={[3.8, 0, 0]}>
           <boxGeometry args={[0.16, 0.1, 0.1]} />
-          <meshStandardMaterial color="#d5b578" metalness={0.75} roughness={0.3} />
+          <meshStandardMaterial color="#f4c869" metalness={0.9} roughness={0.22} />
         </mesh>
         <mesh position={[6.4, 0, 0]}>
-          <cylinderGeometry args={[0.07, 0.07, 0.22, 12]} />
+          <cylinderGeometry args={[0.075, 0.075, 0.24, 14]} />
           <meshStandardMaterial
-            color="#d5b578"
-            metalness={0.8}
-            roughness={0.25}
-            emissive={goldFoilEmissive("mag")}
-            emissiveIntensity={goldFoilEmissiveIntensity("mag")}
+            color="#f4c869"
+            metalness={0.92}
+            roughness={0.18}
+            emissive={isHighlighted("mag") ? "#f4c869" : "#4cc9f0"}
+            emissiveIntensity={isHighlighted("mag") ? 0.9 : 0.35}
           />
         </mesh>
       </group>
 
       {/* ==================== 6. SCIENCE SCAN PLATFORM BOOM ==================== */}
       <group position={[-0.78, -0.1, 0.15]} rotation={[0, 0.12, 0.08]}>
-        {/* Science boom */}
         <mesh position={[-1.05, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.045, 0.055, 2.1, 8]} />
-          <meshStandardMaterial color="#8f9398" metalness={0.7} roughness={0.35} />
+          <meshStandardMaterial color="#a6aeb8" metalness={0.82} roughness={0.28} />
         </mesh>
 
-        {/* Scan platform head */}
         <group position={[-2.15, 0.05, 0]}>
           <mesh>
             <boxGeometry args={[0.38, 0.32, 0.36]} />
-            <meshStandardMaterial color="#23262c" metalness={0.65} roughness={0.4} />
+            <meshStandardMaterial color="#1f2530" metalness={0.78} roughness={0.32} />
           </mesh>
 
-          {/* ISS Narrow & Wide Angle Cameras */}
           <group
             position={[-0.22, 0.14, 0.12]}
             onClick={handleSelect("iss")}
@@ -335,20 +406,19 @@ export function VoyagerSpacecraft({
             <mesh rotation={[0, 0, Math.PI / 2]}>
               <cylinderGeometry args={[0.08, 0.09, 0.42, 16]} />
               <meshStandardMaterial
-                color="#d8d6cf"
-                metalness={0.5}
-                roughness={0.35}
-                emissive={goldFoilEmissive("iss")}
-                emissiveIntensity={goldFoilEmissiveIntensity("iss")}
+                color="#e3dfd5"
+                metalness={0.62}
+                roughness={0.28}
+                emissive={hiEmissive("iss")}
+                emissiveIntensity={hiIntensity("iss")}
               />
             </mesh>
             <mesh position={[-0.04, -0.14, -0.12]} rotation={[0, 0, Math.PI / 2]}>
               <cylinderGeometry args={[0.055, 0.06, 0.24, 14]} />
-              <meshStandardMaterial color="#b4b2aa" metalness={0.5} roughness={0.35} />
+              <meshStandardMaterial color="#c4c0b6" metalness={0.62} roughness={0.28} />
             </mesh>
           </group>
 
-          {/* IRIS Infrared Spectrometer */}
           <mesh
             position={[-0.18, -0.12, -0.1]}
             rotation={[0, 0, Math.PI / 2]}
@@ -358,16 +428,15 @@ export function VoyagerSpacecraft({
           >
             <cylinderGeometry args={[0.11, 0.09, 0.28, 16]} />
             <meshStandardMaterial
-              color="#c89b3b"
-              metalness={0.8}
-              roughness={0.3}
-              emissive={goldFoilEmissive("iris")}
-              emissiveIntensity={goldFoilEmissiveIntensity("iris")}
+              color="#e6b74c"
+              metalness={0.92}
+              roughness={0.2}
+              emissive={hiEmissive("iris")}
+              emissiveIntensity={hiIntensity("iris")}
             />
           </mesh>
         </group>
 
-        {/* Boom-mounted Particle Instruments: CRS, LECP, PLS */}
         <mesh
           position={[-0.85, 0.14, 0.16]}
           onClick={handleSelect("crs")}
@@ -376,11 +445,11 @@ export function VoyagerSpacecraft({
         >
           <boxGeometry args={[0.24, 0.18, 0.22]} />
           <meshStandardMaterial
-            color="#393e46"
-            metalness={0.6}
-            roughness={0.4}
-            emissive={goldFoilEmissive("crs")}
-            emissiveIntensity={goldFoilEmissiveIntensity("crs")}
+            color="#39404d"
+            metalness={0.74}
+            roughness={0.34}
+            emissive={hiEmissive("crs")}
+            emissiveIntensity={hiIntensity("crs")}
           />
         </mesh>
 
@@ -392,11 +461,11 @@ export function VoyagerSpacecraft({
         >
           <cylinderGeometry args={[0.11, 0.11, 0.22, 14]} />
           <meshStandardMaterial
-            color="#7a7f86"
-            metalness={0.7}
-            roughness={0.35}
-            emissive={goldFoilEmissive("lecp")}
-            emissiveIntensity={goldFoilEmissiveIntensity("lecp")}
+            color="#8c94a0"
+            metalness={0.82}
+            roughness={0.28}
+            emissive={hiEmissive("lecp")}
+            emissiveIntensity={hiIntensity("lecp")}
           />
         </mesh>
 
@@ -408,16 +477,16 @@ export function VoyagerSpacecraft({
         >
           <cylinderGeometry args={[0.09, 0.12, 0.16, 12]} />
           <meshStandardMaterial
-            color="#4a4e54"
-            metalness={0.65}
-            roughness={0.4}
-            emissive={goldFoilEmissive("pls")}
-            emissiveIntensity={goldFoilEmissiveIntensity("pls")}
+            color="#4a5260"
+            metalness={0.76}
+            roughness={0.32}
+            emissive={hiEmissive("pls")}
+            emissiveIntensity={hiIntensity("pls")}
           />
         </mesh>
       </group>
 
-      {/* ==================== 7. PWS TWIN 10-METER V-ANTENNAS ==================== */}
+      {/* ==================== 7. PWS TWIN 10-METER V-ANTENNAS (ACTIVE) ==================== */}
       <group
         position={[-0.35, -0.34, -0.7]}
         onClick={handleSelect("pws")}
@@ -425,23 +494,23 @@ export function VoyagerSpacecraft({
         onPointerOut={handleHover(null)}
       >
         <mesh position={[-1.3, -0.75, -1.3]} rotation={[0.45, 0, 0.88]}>
-          <cylinderGeometry args={[0.01, 0.014, 3.6, 6]} />
+          <cylinderGeometry args={[0.011, 0.015, 3.6, 6]} />
           <meshStandardMaterial
-            color="#d5b578"
-            metalness={0.85}
-            roughness={0.25}
-            emissive={goldFoilEmissive("pws")}
-            emissiveIntensity={goldFoilEmissiveIntensity("pws")}
+            color="#f4c869"
+            metalness={0.95}
+            roughness={0.18}
+            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5c4212"}
+            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.2}
           />
         </mesh>
         <mesh position={[1.3, -0.75, -1.3]} rotation={[0.45, 0, -0.88]}>
-          <cylinderGeometry args={[0.01, 0.014, 3.6, 6]} />
+          <cylinderGeometry args={[0.011, 0.015, 3.6, 6]} />
           <meshStandardMaterial
-            color="#d5b578"
-            metalness={0.85}
-            roughness={0.25}
-            emissive={goldFoilEmissive("pws")}
-            emissiveIntensity={goldFoilEmissiveIntensity("pws")}
+            color="#f4c869"
+            metalness={0.95}
+            roughness={0.18}
+            emissive={isHighlighted("pws") ? "#4cc9f0" : "#5c4212"}
+            emissiveIntensity={isHighlighted("pws") ? 1.0 : 0.2}
           />
         </mesh>
       </group>

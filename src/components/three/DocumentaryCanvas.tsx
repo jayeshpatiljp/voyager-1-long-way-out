@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
@@ -11,6 +11,7 @@ import { SolarSystemScene } from "./SolarSystemScene";
 import { CHAPTERS } from "@/data/chapters";
 import { ScaleMode } from "@/data/astronomy";
 import { SPACECRAFT_SUBSYSTEMS } from "@/data/spacecraft";
+import { createEarthTextures } from "@/lib/textures";
 
 export type ExperienceMode = "hero" | "story" | "universe" | "spacecraft";
 
@@ -27,6 +28,28 @@ interface DocumentaryCanvasProps {
   onSelectSubsystem: (id: string) => void;
 }
 
+function HeroEarthBeacon() {
+  const tex = useMemo(() => createEarthTextures(), []);
+  return (
+    <group position={[-11.5, 2.2, -24]}>
+      <mesh>
+        <sphereGeometry args={[1.05, 36, 36]} />
+        <meshStandardMaterial map={tex.albedo} roughness={0.55} emissive="#0d3a73" emissiveIntensity={0.4} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[1.28, 28, 28]} />
+        <meshBasicMaterial
+          color="#4cc9f0"
+          transparent
+          opacity={0.22}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function CameraChoreographer({
   mode,
   activeChapterIndex,
@@ -36,15 +59,15 @@ function CameraChoreographer({
   activeChapterIndex: number;
   selectedSubsystem: string | null;
 }) {
-  const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3(3.2, 2.1, 6.2));
-  const lookAtTarget = useRef(new THREE.Vector3(0, 0, 0));
-  const currentLookAt = useRef(new THREE.Vector3(0, 0, 0));
+  const { camera, pointer } = useThree();
+  const targetPos = useRef(new THREE.Vector3(3.4, 2.0, 5.8));
+  const lookAtTarget = useRef(new THREE.Vector3(0.4, 0.1, 0));
+  const currentLookAt = useRef(new THREE.Vector3(0.4, 0.1, 0));
 
   useEffect(() => {
     if (mode === "hero") {
-      targetPos.current.set(3.4, 2.0, 5.8);
-      lookAtTarget.current.set(0.2, 0.1, 0);
+      targetPos.current.set(3.4, 1.85, 5.8);
+      lookAtTarget.current.set(-0.6, 0.15, 0);
     } else if (mode === "story") {
       const ch = CHAPTERS[activeChapterIndex] ?? CHAPTERS[0];
       targetPos.current.set(...ch.sceneTarget.cameraPos);
@@ -65,10 +88,15 @@ function CameraChoreographer({
   }, [mode, activeChapterIndex, selectedSubsystem]);
 
   useFrame((_, delta) => {
-    // In interactive universe mode, let OrbitControls own the camera after initial transition
     if (mode === "universe") return;
-    const speed = Math.min(1, delta * 2.4);
-    camera.position.lerp(targetPos.current, speed);
+    const desired = targetPos.current.clone();
+    // Subtle Awwwards mouse parallax in opening hero
+    if (mode === "hero") {
+      desired.x += pointer.x * 0.65;
+      desired.y += pointer.y * 0.35;
+    }
+    const speed = Math.min(1, delta * 2.2);
+    camera.position.lerp(desired, speed);
     currentLookAt.current.lerp(lookAtTarget.current, speed);
     camera.lookAt(currentLookAt.current);
   });
@@ -103,15 +131,15 @@ export function DocumentaryCanvas({
   if (!webglSupported) {
     return (
       <div
-        className="fixed inset-0 z-0 flex items-center justify-center bg-[#06080b] text-center p-6"
+        className="fixed inset-0 z-0 flex items-center justify-center bg-[#020307] text-center p-6"
         role="img"
         aria-label="Static deep-space fallback background"
       >
-        <div className="max-w-md border border-white/15 bg-[#0c121c]/80 p-6">
-          <p className="font-mono text-xs tracking-widest text-[#d5b578] uppercase mb-2">
+        <div className="max-w-md border border-white/15 bg-[#07142b]/80 p-6">
+          <p className="font-mono text-xs tracking-widest text-[#f4c869] uppercase mb-2">
             WebGL Unavailable
           </p>
-          <p className="text-sm text-[#e9e5db]/80">
+          <p className="text-sm text-[#f5f1e6]/80">
             Your browser or device does not currently support WebGL 3D rendering. All narrative
             chapters, NASA photographs, telemetry data, and Golden Record archives remain fully
             accessible below.
@@ -124,9 +152,14 @@ export function DocumentaryCanvas({
   return (
     <div className="fixed inset-0 z-0 pointer-events-auto" aria-hidden="true">
       <Canvas
-        dpr={[1, 1.75]}
-        camera={{ position: [4.8, 2.8, 8.5], fov: 45, near: 0.1, far: 600 }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        dpr={[1, 2]}
+        camera={{ position: [4.8, 2.8, 8.8], fov: 44, near: 0.1, far: 650 }}
+        gl={{
+          antialias: true,
+          powerPreference: "high-performance",
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.18,
+        }}
       >
         <SpaceEnvironment />
 
@@ -137,17 +170,8 @@ export function DocumentaryCanvas({
         />
 
         <group visible={mode === "hero" || mode === "spacecraft"}>
-          {/* Distant small blue Earth in opening sequence */}
-          <group position={[-14, -3.5, -28]} visible={mode === "hero"}>
-            <mesh>
-              <sphereGeometry args={[0.65, 24, 24]} />
-              <meshStandardMaterial
-                color="#4a8fe7"
-                emissive="#1b4682"
-                emissiveIntensity={0.85}
-                roughness={0.5}
-              />
-            </mesh>
+          <group visible={mode === "hero"}>
+            <HeroEarthBeacon />
           </group>
 
           <VoyagerSpacecraft
@@ -155,8 +179,8 @@ export function DocumentaryCanvas({
             onSelectSubsystem={mode === "spacecraft" ? onSelectSubsystem : undefined}
             autoRotate={mode === "hero" || !selectedSubsystem}
             showTransmission={true}
-            scale={mode === "hero" ? 0.92 : 0.85}
-            position={mode === "hero" ? [0.6, -0.2, 0] : [0, 0, 0]}
+            scale={mode === "hero" ? 0.96 : 0.88}
+            position={mode === "hero" ? [1.25, -0.1, 0] : [0, 0, 0]}
           />
         </group>
 
@@ -175,16 +199,16 @@ export function DocumentaryCanvas({
         {(mode === "universe" || mode === "spacecraft") && (
           <OrbitControls
             enableDamping
-            dampingFactor={0.06}
+            dampingFactor={0.055}
             minDistance={2.2}
-            maxDistance={95}
+            maxDistance={98}
             enablePan={mode === "universe"}
           />
         )}
 
         <EffectComposer>
-          <Bloom luminanceThreshold={0.82} mipmapBlur intensity={0.45} radius={0.6} />
-          <Vignette eskil={false} offset={0.18} darkness={0.72} />
+          <Bloom luminanceThreshold={0.72} mipmapBlur intensity={0.68} radius={0.65} />
+          <Vignette eskil={false} offset={0.2} darkness={0.68} />
         </EffectComposer>
       </Canvas>
     </div>
